@@ -1,0 +1,106 @@
+=== Step 1: optimise on FPL's injury flags only ===
+
+Iceland Spice Boys (Nik Hannigan, ID 5269990) - planning GW13-14
+Bank £0.1m, free transfers 1 (worked out from your history; use --ft to override)
+News overrides applied to 0 player(s).
+
+RECOMMENDATION: 
+  OUT Rogers             IN Wirtz
+  Gain over holding: +1.2 (weighted pts over 2 GWs, after hits and margin)
+  Captain Wirtz, vice McBurnie
+
+   role   web_name        team position  price  xpts_gw13  xpts_gw14
+captain      Wirtz   Liverpool      MID    7.6       5.99       5.48
+   vice   McBurnie   Hull City      FWD    5.5       5.56       4.97
+     XI    Gabriel     Arsenal      DEF    8.1       4.27       4.80
+     XI   Ødegaard     Arsenal      MID    6.7       3.54       3.67
+     XI  De Cuyper    Brighton      DEF    5.6       4.17       4.62
+     XI  Van Hecke       Spurs      DEF    5.3       5.85       5.01
+     XI       Hill Bournemouth      DEF    5.7       4.88       5.30
+     XI Verbruggen    Brighton      GKP    4.8       4.16       4.63
+     XI  N.Jackson Aston Villa      FWD    7.3       4.55       5.36
+     XI       Groß    Brighton      MID    6.4       4.17       4.32
+     XI    Haaland    Man City      FWD   15.7       5.22       4.73
+bench 1   Horníček   Newcastle      GKP    5.0       4.04       4.60
+bench 2   Lindelöf Aston Villa      DEF    4.5       2.74       2.86
+bench 3   Bruno G.     Arsenal      MID    6.7       2.67       2.77
+bench 4   Grealish     Everton      MID    6.5       1.27       1.38
+
+Plan for later weeks (re-run each week; only this week is acted on):
+  GW14: hold
+
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\recommendations\5269990_iceland-spice-boys\gw13_2026-11-30_1618.csv / .json
+
+=== Round 1: team news for 28 player(s) ===
+GW13: searching news for 28 players at 14 clubs with anthropic/claude-haiku-4.5 ...
+  [1/14] Aston Villa: 0 report(s) (6.0s)
+  [2/14] Brentford: 0 report(s) (6.0s)
+  [3/14] Bournemouth: 1 report(s) (6.1s)
+  [4/14] Arsenal: 0 report(s) (6.5s)
+  [5/14] Everton: 0 report(s) (4.8s)
+  [6/14] Chelsea: 0 report(s) (5.2s)
+  [7/14] Hull City: 0 report(s) (5.0s)
+  [8/14] Brighton: 2 report(s) (6.3s)
+  [9/14] Leeds: 0 report(s) (5.0s)
+  [10/14] Man City: 0 report(s) (5.4s)
+  [11/14] Liverpool: 0 report(s) (6.2s)
+  [12/14] Newcastle: 0 report(s) (5.5s)
+  [13/14] Spurs: 0 report(s) (5.7s)
+  [14/14] Sunderland: 1 report(s) (6.9s)
+
+4 player report(s) from 14/14 clubs; 4 with a verified source. Reported cost $0.351.
+       team web_name fpl_status  fpl_chance  chance_of_playing confidence  verified source_date                                                                                                                                                                               evidence
+Bournemouth Kluivert          s         0.0                  0       high      True  2026-11-30                                                                                                               Kluivert suspended after red card vs Fulham. Suspended until December 5.
+   Brighton Vuskovic          d        75.0                 25       high      True  2026-11-30 Vuskovic suffered ankle injury vs Newcastle (Nov 29). Manager Hurzeler said 'all the signs do not look great for this Wednesday' and ankle was 'full of blood'. Major doubt for Dec 2.
+   Brighton Boscagli          s         0.0                  0       high      True  2026-11-30                                                                   Boscagli suspended after reaching five yellow cards. One-match domestic suspension confirmed. Available again Dec 5.
+ Sunderland E.Le Fée          d        25.0                  0       high      True  2026-11-30                          Le Bris confirmed Le Fée picked up injury vs Tottenham but it's not as bad as feared - minor injury, couple of weeks recovery. Ruled out for Liverpool match.
+
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\news\news_gw13_2026-11-30_1618.csv / .json
+
+=== Round 1: optimise again with the news applied ===
+
+Iceland Spice Boys (Nik Hannigan, ID 5269990) - planning GW13-14
+Bank £0.1m, free transfers 1 (worked out from your history; use --ft to override)
+News overrides applied to 4 player(s).
+
+RECOMMENDATION: 
+  OUT Rogers             IN Wirtz
+  Gain over holding: +1.2 (weighted pts over 2 GWs, after hits and margin)
+  Captain Wirtz, vice McBurnie
+
+   role   web_name        team position  price  xpts_gw13  xpts_gw14
+captain      Wirtz   Liverpool      MID    7.6       5.99       5.48
+   vice   McBurnie   Hull City      FWD    5.5       5.56       4.97
+     XI    Gabriel     Arsenal      DEF    8.1       4.27       4.80
+     XI   Ødegaard     Arsenal      MID    6.7       3.54       3.67
+     XI  De Cuyper    Brighton      DEF    5.6       4.17       4.62
+     XI  Van Hecke       Spurs      DEF    5.3       5.85       5.01
+     XI       Hill Bournemouth      DEF    5.7       4.88       5.30
+     XI Verbruggen    Brighton      GKP    4.8       4.16       4.63
+     XI  N.Jackson Aston Villa      FWD    7.3       4.55       5.36
+     XI       Groß    Brighton      MID    6.4       4.17       4.32
+     XI    Haaland    Man City      FWD   15.7       5.22       4.73
+bench 1   Horníček   Newcastle      GKP    5.0       4.04       4.60
+bench 2   Lindelöf Aston Villa      DEF    4.5       2.74       2.86
+bench 3   Bruno G.     Arsenal      MID    6.7       2.67       2.77
+bench 4   Grealish     Everton      MID    6.5       1.27       1.38
+
+Plan for later weeks (re-run each week; only this week is acted on):
+  GW14: hold
+
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\recommendations\5269990_iceland-spice-boys\gw13_2026-11-30_1618.csv / .json
+
+Round 2: nobody left to check.
+
+============================================================
+GW13 - Iceland Spice Boys
+  FPL flags only : OUT Rogers -> IN Wirtz; captain Wirtz
+  With news      : OUT Rogers -> IN Wirtz; captain Wirtz
+  -> plan unchanged by team news.
+
+News that changed a player's availability:
+  Vuskovic (Brighton): FPL 75% -> 25% [high] Vuskovic suffered ankle injury vs Newcastle (Nov 29). Manager Hurzeler said 'all the signs do not look great for this Wednesday' and ankle was 'full of blood'. Major doubt for Dec 2. (2026-11-30) https://www.sussexexpress.co.uk/sport/football/brighton-and-hove-albion/vuskovic-dunk-mitoma-brighton-injury-list-in-full-and-expected-return-dates-ahead-of-bournemouth-9383302
+  E.Le Fée (Sunderland): FPL 25% -> 0% [high] Le Bris confirmed Le Fée picked up injury vs Tottenham but it's not as bad as feared - minor injury, couple of weeks recovery. Ruled out for Liverpool match. (2026-11-30) https://www.bbc.com/sport/football/articles/c87521111q0yo
+
+Players checked: 28; news cost $0.351
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\runs\run_gw13_2026-11-30_1618.json

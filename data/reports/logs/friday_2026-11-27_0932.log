@@ -1,0 +1,104 @@
+=== Step 1: optimise on FPL's injury flags only ===
+
+Iceland Spice Boys (Nik Hannigan, ID 5269990) - planning GW12-13
+Bank £0.3m, free transfers 1 (worked out from your history; use --ft to override)
+News overrides applied to 0 player(s).
+
+RECOMMENDATION: 
+  OUT Branthwaite        IN Hill
+  Gain over holding: +1.8 (weighted pts over 2 GWs, after hits and margin)
+  Captain De Cuyper, vice Groß
+
+   role   web_name        team position  price  xpts_gw12  xpts_gw13
+captain  De Cuyper    Brighton      DEF    5.6       5.70       4.56
+   vice       Groß    Brighton      MID    6.3       5.62       4.63
+     XI     Rogers     Chelsea      MID    8.3       3.80       4.82
+     XI    Gabriel     Arsenal      DEF    8.1       5.53       4.92
+     XI Verbruggen    Brighton      GKP    4.7       5.36       4.48
+     XI       Hill Bournemouth      DEF    5.7       5.08       5.06
+     XI  Van Hecke       Spurs      DEF    5.2       5.13       5.72
+     XI   Ødegaard     Arsenal      MID    6.7       4.42       3.96
+     XI   McBurnie   Hull City      FWD    5.5       4.79       4.84
+     XI  N.Jackson Aston Villa      FWD    7.3       4.77       5.05
+     XI    Haaland    Man City      FWD   15.7       3.87       4.89
+bench 1   Horníček   Newcastle      GKP    5.0       2.53       3.07
+bench 2   Bruno G.     Arsenal      MID    6.7       2.96       2.66
+bench 3   Lindelöf Aston Villa      DEF    4.5       2.21       2.68
+bench 4   Grealish     Everton      MID    6.5       1.23       1.16
+
+Plan for later weeks (re-run each week; only this week is acted on):
+  GW13: hold
+
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\recommendations\5269990_iceland-spice-boys\gw12_2026-11-27_0932.csv / .json
+
+=== Round 1: team news for 29 player(s) ===
+GW12: searching news for 29 players at 12 clubs with anthropic/claude-haiku-4.5 ...
+  [1/12] Bournemouth: 0 report(s) (5.5s)
+  [2/12] Arsenal: 1 report(s) (5.5s)
+  [3/12] Aston Villa: 0 report(s) (6.2s)
+  [4/12] Brighton: 1 report(s) (7.1s)
+  [5/12] Crystal Palace: 1 report(s) (5.2s)
+  [6/12] Chelsea: 0 report(s) (5.7s)
+  [7/12] Everton: 0 report(s) (6.6s)
+  [8/12] Hull City: 0 report(s) (7.2s)
+  [9/12] Man City: 0 report(s) (4.9s)
+  [10/12] Liverpool: 0 report(s) (5.5s)
+  [11/12] Newcastle: 1 report(s) (6.8s)
+  [12/12] Spurs: 0 report(s) (5.7s)
+
+4 player report(s) from 12/12 clubs; 4 with a verified source. Reported cost $0.307.
+          team web_name fpl_status  fpl_chance  chance_of_playing confidence  verified source_date                                                                                                                                                                                           evidence
+       Arsenal     Raya          d        50.0                 75       high      True  2026-11-27 Raya's shoulder injury scans show no surgery needed. Arteta confirmed he's not fit for Dortmund but is back in contention for City on Sunday. Final decision will come down to training this week.
+      Brighton Boscagli          d        75.0                 75       high      True  2026-11-25                                                                                                        Boscagli struggling with illness but expected to be available for Newcastle match on Sunday
+Crystal Palace   Yeremy          s         0.0                  0       high      True  2026-11-27                                                                                                          Yeremy Pino suspended and ruled out for Crystal Palace vs Hull City on November 29, 2026.
+     Newcastle     Hall          d        75.0                100       high      True  2026-11-26                                               Hall spotted in Newcastle training Wednesday; expected fit for Brighton after full week recovery. Manager said withdrawal vs Arsenal was only cramp.
+
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\news\news_gw12_2026-11-27_0932.csv / .json
+
+=== Round 1: optimise again with the news applied ===
+
+Iceland Spice Boys (Nik Hannigan, ID 5269990) - planning GW12-13
+Bank £0.3m, free transfers 1 (worked out from your history; use --ft to override)
+News overrides applied to 4 player(s).
+
+RECOMMENDATION: 
+  OUT Branthwaite        IN Hill
+  Gain over holding: +1.8 (weighted pts over 2 GWs, after hits and margin)
+  Captain De Cuyper, vice Groß
+
+   role   web_name        team position  price  xpts_gw12  xpts_gw13
+captain  De Cuyper    Brighton      DEF    5.6       5.70       4.56
+   vice       Groß    Brighton      MID    6.3       5.62       4.63
+     XI     Rogers     Chelsea      MID    8.3       3.80       4.82
+     XI    Gabriel     Arsenal      DEF    8.1       5.53       4.92
+     XI Verbruggen    Brighton      GKP    4.7       5.36       4.48
+     XI       Hill Bournemouth      DEF    5.7       5.08       5.06
+     XI  Van Hecke       Spurs      DEF    5.2       5.13       5.72
+     XI   Ødegaard     Arsenal      MID    6.7       4.42       3.96
+     XI   McBurnie   Hull City      FWD    5.5       4.79       4.84
+     XI  N.Jackson Aston Villa      FWD    7.3       4.77       5.05
+     XI    Haaland    Man City      FWD   15.7       3.87       4.89
+bench 1   Horníček   Newcastle      GKP    5.0       2.53       3.07
+bench 2   Bruno G.     Arsenal      MID    6.7       2.96       2.66
+bench 3   Lindelöf Aston Villa      DEF    4.5       2.21       2.68
+bench 4   Grealish     Everton      MID    6.5       1.23       1.16
+
+Plan for later weeks (re-run each week; only this week is acted on):
+  GW13: hold
+
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\recommendations\5269990_iceland-spice-boys\gw12_2026-11-27_0932.csv / .json
+
+Round 2: nobody left to check.
+
+============================================================
+GW12 - Iceland Spice Boys
+  FPL flags only : OUT Branthwaite -> IN Hill; captain De Cuyper
+  With news      : OUT Branthwaite -> IN Hill; captain De Cuyper
+  -> plan unchanged by team news.
+
+News that changed a player's availability:
+  Raya (Arsenal): FPL 50% -> 75% [high] Raya's shoulder injury scans show no surgery needed. Arteta confirmed he's not fit for Dortmund but is back in contention for City on Sunday. Final decision will come down to training this week. (2026-11-27) https://arsenalcore.com/arsenal-injury-news-man-city-raya-saliba-dowman/
+  Hall (Newcastle): FPL 75% -> 100% [high] Hall spotted in Newcastle training Wednesday; expected fit for Brighton after full week recovery. Manager said withdrawal vs Arsenal was only cramp. (2026-11-26) https://www.shieldsgazette.com/sport/football/newcastle-united/newcastle-united-injury-news-lewis-hall-brighton-9375411
+
+Players checked: 29; news cost $0.307
+Saved to C:\Users\nikki\Desktop\projects\football_agents\data\runs\run_gw12_2026-11-27_0932.json

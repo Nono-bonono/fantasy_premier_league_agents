@@ -3,13 +3,15 @@ transfers.py - the transfer optimiser. Reads an FPL team, then picks transfers (
 the starting XI, captain and bench, by planning several gameweeks ahead.
 
 WHAT IT MAXIMISES (over the next HORIZON gameweeks, default 2)
-    sum over weeks k of  DECAY^k x [ XI expected points + captain's points again
+    sum over weeks k of  DECAY^k x [ XI expected points + CAPT_WEIGHT[pos] x captain's points again
                                      + BENCH_WEIGHT x outfield bench points ]
     - 4 per hit
     - MARGIN per transfer        (noise margin: a free transfer must gain > MARGIN,
                                   a hit must gain > 4 + MARGIN, or the model holds)
     + FT_END_VALUE per free transfer still banked after the last week, counting at most FT_CAP of them
       (FT_CAP=2: having 2 free transfers is valued, a 3rd-5th adds nothing)
+  CAPT_WEIGHT (FWD 1, MID 0.95, DEF/GKP 0.75) only skews WHO gets the armband towards forwards
+  (a defender needs ~33% more xP than the best forward); reported points stay unweighted.
   Only week 1 is acted on; weeks 2+ are the plan that makes week 1 sensible (re-run every week).
 
 HARD RULES
@@ -72,6 +74,7 @@ DEFAULTS = dict(
     hit=4,
     max_ft=5,
     model="m5",
+    capt_weight=dict(FWD=1.0, MID=0.95, DEF=0.75, GKP=0.75),  # captain-choice skew (2026-11-30)
 )
 SQUAD = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
 XI_MIN = {"GKP": 1, "DEF": 3, "MID": 2, "FWD": 1}
@@ -211,6 +214,7 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
     sell = {p: int(round(meta.at[p, "sell"] * 10)) if p in owned else buy[p] for p in P}
     xp = {(p, w): float(pts.at[p, w]) for p in P for w in W}
     disc = {w: cfg["decay"] ** k for k, w in enumerate(W)}
+    cw = cfg.get("capt_weight", DEFAULTS["capt_weight"])
 
     prob = pulp.LpProblem("fpl_transfers", pulp.LpMaximize)
     B = pulp.LpBinary
@@ -265,7 +269,7 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
 
     pts_term = pulp.lpSum(
         disc[w] * pulp.lpSum(
-            xp[p, w] * (x[p][w] + c[p][w]) + (cfg["bench_weight"] * xp[p, w] * (s[p][w] - x[p][w]) if pos[p] != "GKP" else 0)
+            xp[p, w] * x[p][w] + cw[pos[p]] * xp[p, w] * c[p][w] + (cfg["bench_weight"] * xp[p, w] * (s[p][w] - x[p][w]) if pos[p] != "GKP" else 0)
             for p in P)
         for w in W)
     paid = [w for k, w in enumerate(W) if not (fresh and k == 0)]
@@ -284,7 +288,7 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
         sq = [p for p in P if val(s[p][w]) > 0.5]
         xi = [p for p in sq if val(x[p][w]) > 0.5]
         cap = next(p for p in xi if val(c[p][w]) > 0.5)
-        rest = sorted([p for p in xi if p != cap], key=lambda p: -xp[p, w])
+        rest = sorted([p for p in xi if p != cap], key=lambda p: -cw[pos[p]] * xp[p, w])
         bench_gk = [p for p in sq if p not in xi and pos[p] == "GKP"]
         bench_out = sorted([p for p in sq if p not in xi and pos[p] != "GKP"], key=lambda p: -xp[p, w])
         plan.append(dict(
@@ -461,12 +465,15 @@ def main(argv=None, get=fetch, ask=ask_team_id):
     ap.add_argument("--margin", type=float, default=DEFAULTS["margin"])
     ap.add_argument("--ft-value", type=float, default=DEFAULTS["ft_end_value"])
     ap.add_argument("--ft-cap", type=int, default=DEFAULTS["ft_cap"])
+    ap.add_argument("--capt-def", type=float, default=DEFAULTS["capt_weight"]["DEF"], help="captain weight for DEF/GKP")
+    ap.add_argument("--capt-mid", type=float, default=DEFAULTS["capt_weight"]["MID"], help="captain weight for MID")
     ap.add_argument("--model", choices=["m3", "m5"], default=DEFAULTS["model"])
     ap.add_argument("--ft", type=int, help="override the free transfers worked out from your history")
     ap.add_argument("--bank", type=float, help="override money in the bank (£m)")
     ap.add_argument("--no-news", action="store_true", help="ignore the news agent, use FPL flags only")
     a = ap.parse_args(argv)
-    cfg = dict(DEFAULTS, horizon=a.horizon, decay=a.decay, margin=a.margin, ft_end_value=a.ft_value, ft_cap=a.ft_cap, model=a.model)
+    cfg = dict(DEFAULTS, horizon=a.horizon, decay=a.decay, margin=a.margin, ft_end_value=a.ft_value, ft_cap=a.ft_cap, model=a.model,
+               capt_weight=dict(FWD=1.0, MID=a.capt_mid, DEF=a.capt_def, GKP=a.capt_def))
 
     for f, hint in (("player_gw.parquet", "ingest.py"), ("fpl_players.parquet", "fpl.py"), ("fpl_team_fixtures.parquet", "fpl_fixtures.py")):
         if not os.path.exists(os.path.join(PROC, f)):
