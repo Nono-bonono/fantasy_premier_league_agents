@@ -17,8 +17,15 @@ TWO SCORES PER GAMEWEEK (each model sees only gameweeks < t, as in backtest.py)
      rmse_ratio  = rmse_all / 2025-26 average     (1.3 = 30% noisier than a normal week)
 Percentiles (pct_*) are against the 2025-26 weeks, oriented so HIGH = NOISIER.
 
-USAGE:  python src/evaluate/week_noise.py
-OUTPUT: data/reports/week_noise_<date>_<HHMM>.csv  (both seasons, one row per gameweek)
+USAGE:
+    python src/evaluate/week_noise.py              # (re)score every finished GW this season
+    python src/evaluate/week_noise.py --gw 12      # one gameweek (tuesday.py calls update(gw) itself)
+    python src/evaluate/week_noise.py --rebuild-ref
+OUTPUT (updated 2026-12-03):
+    data/reports/week_noise.csv             one line per gameweek (re-running a GW replaces its line;
+                                            scored_at = when it was scored)
+    data/reports/week_noise_ref_2025-26.csv 2025-26 per-GW scores, the reference for percentiles
+                                            (built once, ~1 min, if missing)
 """
 
 import os
@@ -92,35 +99,81 @@ def score_season(season):
         tf_t = tf[tf.gameweek == t]
         team_preds = ts.predict_fixtures(tm, tf_t)
         out.append(dict(season=season, gameweek=t, **match_upsets(tm, tf_t), **points_noise(gw, t, team_preds)))
-        print(f"  {season} GW{t} done", flush=True)
     return pd.DataFrame(out)
 
 
-def pct(ref, x, higher_is_noisier=True):
-    ref = ref.dropna().to_numpy()
-    p = (ref[:, None] < x.to_numpy()[None, :]).mean(0) * 100
-    return p if higher_is_noisier else 100 - p
+CURRENT = "2026-27"
+REF_PATH = os.path.join(OUT_DIR, "week_noise_ref_2025-26.csv")
+LOG_PATH = os.path.join(OUT_DIR, "week_noise.csv")
+COLS = ["gameweek", "upset_z", "upset_pct", "n_upsets", "points_err_ratio", "rank_corr", "biggest_upset", "scored_at"]
+
+
+def load_ref(rebuild=False):
+    if rebuild or not os.path.exists(REF_PATH):
+        print("Building the 2025-26 reference (one-off, ~1 min) ...")
+        os.makedirs(OUT_DIR, exist_ok=True)
+        score_season("2025-26").round(4).to_csv(REF_PATH, index=False)
+    return pd.read_csv(REF_PATH)
+
+
+def _load_current():
+    gw = pd.read_parquet(os.path.join(PROC, "player_gw.parquet"))
+    return gw, ts.load_team_fixtures(), ts.last_season_prior()
+
+
+def score_gw(t, ref, data=None):
+    """One line for gameweek t of this season."""
+    gw, tf, prior = data or _load_current()
+    tm = ts.fit(tf, t, prior=prior, carry=ts.CARRY)
+    tf_t = tf[tf.gameweek == t]
+    m = match_upsets(tm, tf_t)
+    pn = points_noise(gw, t, ts.predict_fixtures(tm, tf_t))
+    return dict(gameweek=t, upset_z=round(m["upset_z"], 2),
+                upset_pct=round(float((ref.upset_z < m["upset_z"]).mean() * 100)),
+                n_upsets=m["n_upsets"], points_err_ratio=round(pn["rmse_all"] / ref.rmse_all.mean(), 2),
+                rank_corr=round(pn["spearman"], 2), biggest_upset=m["biggest_upset"],
+                scored_at=datetime.now().strftime("%Y-%m-%d %H:%M"))
+
+
+def _write(rows):
+    old = pd.read_csv(LOG_PATH) if os.path.exists(LOG_PATH) else pd.DataFrame(columns=COLS)
+    new = pd.DataFrame(rows)[COLS]
+    keep = old[~old.gameweek.isin(new.gameweek)]
+    out = (pd.concat([keep, new]) if len(keep) else new).sort_values("gameweek")
+    os.makedirs(OUT_DIR, exist_ok=True)
+    out.to_csv(LOG_PATH, index=False)
+
+
+def fmt(r):
+    return (f"upset z {r['upset_z']:+.2f} ({r['upset_pct']}th pct vs 2025-26), {r['n_upsets']} upsets, "
+            f"points error x{r['points_err_ratio']:.2f}, rank corr {r['rank_corr']:.2f} (normal ~0.57), "
+            f"biggest upset {r['biggest_upset']}")
+
+
+def update(t):
+    """Score gameweek t and write/replace its line in week_noise.csv. Returns the line (dict)."""
+    row = score_gw(t, load_ref())
+    _write([row])
+    return row
 
 
 def main():
-    df = pd.concat([score_season("2025-26"), score_season("2026-27")], ignore_index=True)
-    ref = df[df.season == "2025-26"]
-    df["rmse_ratio"] = df.rmse_all / ref.rmse_all.mean()
-    df["pct_upset"] = pct(ref.upset_z, df.upset_z)
-    df["pct_rmse"] = pct(ref.rmse_all, df.rmse_all)
-    df["pct_rank_breakdown"] = pct(ref.spearman, df.spearman, higher_is_noisier=False)
-    os.makedirs(OUT_DIR, exist_ok=True)
-    path = os.path.join(OUT_DIR, f"week_noise_{datetime.now():%Y-%m-%d_%H%M}.csv")
-    df.round(3).to_csv(path, index=False)
-
-    cols = ["gameweek", "upset_index", "upset_z", "n_upsets", "rmse_ratio", "spearman",
-            "pct_upset", "pct_rmse", "pct_rank_breakdown", "biggest_upset"]
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--gw", type=int)
+    ap.add_argument("--rebuild-ref", action="store_true")
+    a = ap.parse_args()
+    ref = load_ref(a.rebuild_ref)
+    data = _load_current()
+    tf = data[1]
+    done = tf[tf.finished].groupby("gameweek").size()
+    finished = [g for g in done.index if done[g] == (tf.gameweek == g).sum() and g <= data[0].gameweek.max()]
+    gws = [a.gw] if a.gw else [g for g in finished if g > MIN_HISTORY]
+    rows = [score_gw(t, ref, data) for t in gws]
+    _write(rows)
     pd.set_option("display.width", 250)
-    print("\n2025-26 reference (mean / sd):")
-    print(ref[["upset_z", "n_upsets", "rmse_all", "spearman"]].agg(["mean", "std"]).round(3).to_string())
-    print("\nThis season:")
-    print(df[df.season == "2026-27"][cols].round(2).to_string(index=False))
-    print(f"\nSaved {path}")
+    print(pd.read_csv(LOG_PATH).to_string(index=False))
+    print(f"\nSaved {LOG_PATH}")
 
 
 if __name__ == "__main__":

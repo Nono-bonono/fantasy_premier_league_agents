@@ -460,6 +460,12 @@ def main(argv=None):
         json.dump(dict(facts, summary=summary), fh, indent=2, ensure_ascii=False, default=str)
     print("\n" + "=" * 70 + "\n" + report + "=" * 70)
     print(f"Saved to {base}.md  (ledger: {os.path.join(a.out_dir, 'ledger.csv')})")
+    # week noise gauge (added 2026-12-03): one line per GW in data/reports/week_noise.csv
+    try:
+        from evaluate import week_noise
+        print(f"Week noise GW{gw}: {week_noise.fmt(week_noise.update(gw))}")
+    except Exception as e:  # noqa: BLE001
+        print(f"[warn] week noise not scored ({type(e).__name__}: {e})")
     return base
 
 

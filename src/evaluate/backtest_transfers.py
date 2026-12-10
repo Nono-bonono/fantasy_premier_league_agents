@@ -21,6 +21,7 @@ CAVEATS
 USAGE:
     python src/evaluate/backtest_transfers.py --season 2025-26 --grid      # full grid (slow-ish)
     python src/evaluate/backtest_transfers.py --margin 1.5 --ft-value 1 --horizon 3   # one setting, this season
+    python src/evaluate/backtest_transfers.py --season 2025-26 --clashes 0,0.5,1,2 --lookaheads 0,4
     python src/evaluate/backtest_transfers.py --season 2025-26 --horizons 2,3 --decays 0.9,0.7,0.5 --ft-values 0,1,2,3 --ft-caps 2
 Writes data/backtest/transfers_grid[_<season>]_<date>_<HHMM>.csv and transfers_by_gw[...]_<date>_<HHMM>.csv.
 """
@@ -46,7 +47,7 @@ ROOT = os.path.dirname(SRC)
 PROC = os.path.join(ROOT, "data", "processed")
 OUT = os.path.join(ROOT, "data", "backtest")
 START_GW = 4
-H_MAX = 5
+H_MAX = 6   # horizon + look-ahead weeks projected (6 since 2026-12-10)
 VALID_MIN = {"DEF": 3, "MID": 2, "FWD": 1}
 
 
@@ -76,7 +77,7 @@ def precompute(season, model="m5"):
         pts.loc[~pts.index.isin(active)] = 0.0
         act = gw[gw.gameweek == t].groupby("player_id")[["total_points", "minutes"]].sum()
         meta = roster.set_index("player_id").rename(columns={"price": "buy"})
-        weeks[t] = dict(pts=pts, meta=meta, actual=act)
+        weeks[t] = dict(pts=pts, meta=meta, actual=act, fx=up[["gameweek", "team", "opponent"]])
     return weeks
 
 
@@ -117,7 +118,7 @@ def replay(weeks, cfg, allow_transfers=True):
     rows = []
     for t in sorted(weeks):
         w = weeks[t]
-        cols = list(w["pts"].columns[:cfg["horizon"]])
+        cols = list(w["pts"].columns[:cfg["horizon"] + cfg.get("lookahead", 0)])
         pts = w["pts"][cols]
         meta = w["meta"].copy()
         meta["sell"] = meta["buy"]
@@ -125,7 +126,7 @@ def replay(weeks, cfg, allow_transfers=True):
             meta.at[p, "sell"] = T.selling_price(purchase[p], meta.at[p, "buy"])
         pool = T.build_pool(pts, meta, squad, cfg["decay"])
         res = T.optimise(pts.loc[pool], meta, squad, bank, ft, cfg,
-                         allow_transfers=allow_transfers or not squad, time_limit=30)
+                         allow_transfers=allow_transfers or not squad, time_limit=30, fixtures=w["fx"])
         step = res["plan"][0]
         fresh = not squad
         n_in = len(step["transfers_in"])
@@ -138,7 +139,8 @@ def replay(weeks, cfg, allow_transfers=True):
         pos = meta["position"].to_dict()
         pts_gw = score_week(step, pos, w["actual"])
         rows.append(dict(gameweek=t, points=pts_gw - 4 * step["hits"], raw_points=pts_gw, hits=step["hits"],
-                         transfers=0 if fresh else n_in, predicted_xi=step["xi_points"], bank=bank))
+                         transfers=0 if fresh else n_in, predicted_xi=step["xi_points"], bank=bank,
+                         clashes=len(step.get("clashes", []))))
     return pd.DataFrame(rows)
 
 
@@ -166,6 +168,8 @@ def main():
     ap.add_argument("--margins", help="comma list")
     ap.add_argument("--ft-values", help="comma list")
     ap.add_argument("--ft-caps", help="comma list")
+    ap.add_argument("--clashes", help="comma list of clash penalties, e.g. 0,0.5,1,2")
+    ap.add_argument("--lookaheads", help="comma list of look-ahead weeks, e.g. 0,4")
     a = ap.parse_args()
     suffix = f"_{a.season}" if a.season else ""
 
@@ -174,9 +178,11 @@ def main():
     print(f"Projections for GW{min(weeks)}-{max(weeks)} built in {time.time() - t0:.0f}s")
 
     base = dict(T.DEFAULTS, model=a.model)
-    lists = dict(horizon=a.horizons, decay=a.decays, margin=a.margins, ft_end_value=a.ft_values, ft_cap=a.ft_caps)
+    lists = dict(horizon=a.horizons, decay=a.decays, margin=a.margins, ft_end_value=a.ft_values, ft_cap=a.ft_caps,
+                 clash_penalty=a.clashes, lookahead=a.lookaheads)
     if any(lists.values()):
-        single = dict(horizon=a.horizon, decay=base["decay"], margin=a.margin, ft_end_value=a.ft_value, ft_cap=base["ft_cap"])
+        single = dict(horizon=a.horizon, decay=base["decay"], margin=a.margin, ft_end_value=a.ft_value, ft_cap=base["ft_cap"],
+                      clash_penalty=base["clash_penalty"], lookahead=base["lookahead"])
         axes = {k: [type(single[k])(x) for x in v.split(",")] if v else [single[k]] for k, v in lists.items()}
         cfgs = [dict(base, **dict(zip(axes, combo))) for combo in itertools.product(*axes.values())]
         if base not in cfgs:
@@ -195,17 +201,20 @@ def main():
                 continue
             results.append((cfg, allow, df))
             print(f"[{i}/{len(jobs)}] H{cfg['horizon']} decay {cfg['decay']:g} margin {cfg['margin']:g} "
-                  f"ft {cfg['ft_end_value']:g} cap {cfg['ft_cap']}"
+                  f"ft {cfg['ft_end_value']:g} cap {cfg['ft_cap']} clash {cfg.get('clash_penalty', 0):g} L{cfg.get('lookahead', 0)}"
                   f"{'' if allow else ' (no transfers)'}: {df.points.sum()} pts  ({time.time() - t0:.0f}s)", flush=True)
 
     summary, by_gw = [], []
     for cfg, allow, df in results:
         label = "no transfers" if not allow else (f"H{cfg['horizon']} d{cfg['decay']:g} m{cfg['margin']:g} "
-                                                  f"ft{cfg['ft_end_value']:g} cap{cfg['ft_cap']}")
+                                                  f"ft{cfg['ft_end_value']:g} cap{cfg['ft_cap']} c{cfg.get('clash_penalty', 0):g} L{cfg.get('lookahead', 0)}")
         summary.append(dict(setting=label, horizon=cfg["horizon"] if allow else np.nan,
                             decay=cfg["decay"] if allow else np.nan, ft_cap=cfg["ft_cap"] if allow else np.nan,
                             margin=cfg["margin"] if allow else np.nan, ft_value=cfg["ft_end_value"] if allow else np.nan,
-                            total=df.points.sum(), per_gw=df.points.mean(), transfers=df.transfers.sum(), hits=df.hits.sum()))
+                            clash_penalty=cfg.get("clash_penalty", 0) if allow else np.nan,
+                            lookahead=cfg.get("lookahead", 0) if allow else np.nan,
+                            total=df.points.sum(), per_gw=df.points.mean(), sd_gw=df.points.std(),
+                            clashes_per_gw=df.clashes.mean(), transfers=df.transfers.sum(), hits=df.hits.sum()))
         by_gw.append(df.assign(setting=label))
     s = pd.DataFrame(summary).sort_values("total", ascending=False)
     hold = s.loc[s.setting == "no transfers", "total"].max() if (s.setting == "no transfers").any() else np.nan

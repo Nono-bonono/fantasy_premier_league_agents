@@ -12,6 +12,12 @@ WHAT IT MAXIMISES (over the next HORIZON gameweeks, default 2)
       (FT_CAP=2: having 2 free transfers is valued, a 3rd-5th adds nothing)
   CAPT_WEIGHT (FWD 1, MID 0.95, DEF/GKP 0.75) only skews WHO gets the armband towards forwards
   (a defender needs ~33% more xP than the best forward); reported points stay unweighted.
+  CLASH_PENALTY (added 2026-12-10): minus this many points for every pair in the XI where one of your
+  GKP/DEF faces one of your MID/FWD that week (one player's points mostly come at the other's expense).
+  The XI is re-picked each week, so a decent bench player lets the model start him instead of a clashing
+  player: that is how bench quality gets valued. 0 = off.
+  LOOKAHEAD (added 2026-12-10): extra weeks after the HORIZON with the squad frozen (no transfers) but the
+  XI and captain still re-picked, so clashes and fixtures in those weeks count towards who to keep.
   Only week 1 is acted on; weeks 2+ are the plan that makes week 1 sensible (re-run every week).
 
 HARD RULES
@@ -75,6 +81,8 @@ DEFAULTS = dict(
     max_ft=5,
     model="m5",
     capt_weight=dict(FWD=1.0, MID=0.95, DEF=0.75, GKP=0.75),  # captain-choice skew (2026-11-30)
+    clash_penalty=2.0,  # points per GKP/DEF-vs-own-attacker pair in the XI (default 2 since 2026-12-10; 0 = off)
+    lookahead=0,        # frozen-squad weeks after the horizon (2026-12-10; 0 = off)
 )
 SQUAD = {"GKP": 2, "DEF": 5, "MID": 5, "FWD": 3}
 XI_MIN = {"GKP": 1, "DEF": 3, "MID": 2, "FWD": 1}
@@ -196,12 +204,14 @@ def get_solver(time_limit=20):
     raise SystemExit("No MILP solver found. Run: pip install highspy   (or: pip install 'pulp[cbc]')")
 
 
-def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=20):
+def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=20, fixtures=None):
     """
     pts   : DataFrame index player_id, columns = gameweeks (in order), expected points
     meta  : DataFrame index player_id with position, team, buy (£m), sell (£m; = buy if not owned)
     squad : current 15 player_ids, or [] to build a squad from scratch (week-1 transfers free)
     bank  : money in the bank (£m); ft: free transfers available in week 1
+    fixtures : gameweek, team, opponent (one row per team per fixture) - needed for the clash penalty
+    pts may hold more weeks than cfg["horizon"]: the extra ones are look-ahead weeks (no transfers).
     Returns a dict with the week-by-week plan; week 1 is the one to act on.
     """
     P = [p for p in pts.index if p in meta.index]
@@ -214,6 +224,7 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
     sell = {p: int(round(meta.at[p, "sell"] * 10)) if p in owned else buy[p] for p in P}
     xp = {(p, w): float(pts.at[p, w]) for p in P for w in W}
     disc = {w: cfg["decay"] ** k for k, w in enumerate(W)}
+    H = min(cfg["horizon"], len(W))                  # transfer weeks; W[H:] are look-ahead weeks
     cw = cfg.get("capt_weight", DEFAULTS["capt_weight"])
 
     prob = pulp.LpProblem("fpl_transfers", pulp.LpMaximize)
@@ -227,7 +238,7 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
     hits = pulp.LpVariable.dicts("hits", W, lowBound=0, cat=pulp.LpInteger)
     ftv = pulp.LpVariable.dicts("ft", W + ["end"], lowBound=0, upBound=cfg["max_ft"], cat=pulp.LpInteger)
     ft_counted = pulp.LpVariable("ft_counted", lowBound=0, upBound=cfg.get("ft_cap", cfg["max_ft"]))
-    prob += ft_counted <= ftv["end"]
+    prob += ft_counted <= ftv[W[H] if H < len(W) else "end"]   # banked after the last TRANSFER week
 
     n_tr = {}
     for k, w in enumerate(W):
@@ -255,7 +266,7 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
         # free transfers: week-1 count is given; later weeks follow the rules
         if k == 0 and not fresh:
             prob += ftv[w] == min(ft, cfg["max_ft"])
-        if not allow_transfers and not (fresh and k == 0):
+        if (not allow_transfers and not (fresh and k == 0)) or k >= H:
             prob += n_tr[w] == 0
         if fresh and k == 0:
             prob += hits[w] == 0
@@ -272,8 +283,26 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
             xp[p, w] * x[p][w] + cw[pos[p]] * xp[p, w] * c[p][w] + (cfg["bench_weight"] * xp[p, w] * (s[p][w] - x[p][w]) if pos[p] != "GKP" else 0)
             for p in P)
         for w in W)
+    clashes = []
+    pen = cfg.get("clash_penalty", 0.0)
+    if pen and fixtures is not None:
+        by_team = {}
+        for p in P:
+            by_team.setdefault(team[p], []).append(p)
+        for r in fixtures[fixtures.gameweek.isin(W)].itertuples():
+            w = int(r.gameweek)
+            defs = [p for p in by_team.get(r.team, []) if pos[p] in ("GKP", "DEF")]
+            atts = [p for p in by_team.get(r.opponent, []) if pos[p] in ("MID", "FWD")]
+            for d in defs:
+                for a_ in atts:
+                    y = pulp.LpVariable(f"clash_{d}_{a_}_{w}", lowBound=0)
+                    prob += y >= x[d][w] + x[a_][w] - 1
+                    clashes.append((w, d, a_, y))
+    clash_term = pulp.lpSum(pen * disc[w] * y for w, _, _, y in clashes)
+
     paid = [w for k, w in enumerate(W) if not (fresh and k == 0)]
     prob += (pts_term
+             - clash_term
              - cfg["hit"] * pulp.lpSum(hits[w] for w in W)
              - cfg["margin"] * pulp.lpSum(n_tr[w] for w in paid)
              + cfg["ft_end_value"] * ft_counted)
@@ -283,8 +312,9 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
         raise RuntimeError(f"Solver status: {pulp.LpStatus[status]}")
 
     val = lambda v: (v.varValue or 0) if hasattr(v, "varValue") else v  # noqa: E731
+    pairs = set() if fixtures is None else set(zip(fixtures.gameweek.astype(int), fixtures.team, fixtures.opponent))
     plan = []
-    for w in W:
+    for k, w in enumerate(W):
         sq = [p for p in P if val(s[p][w]) > 0.5]
         xi = [p for p in sq if val(x[p][w]) > 0.5]
         cap = next(p for p in xi if val(c[p][w]) > 0.5)
@@ -299,6 +329,9 @@ def optimise(pts, meta, squad, bank, ft, cfg, allow_transfers=True, time_limit=2
             bank=round(val(money[w]) / 10, 1),
             squad=sq, xi=xi, captain=cap, vice=rest[0] if rest else None, bench=bench_gk + bench_out,
             xi_points=round(sum(xp[p, w] for p in xi) + xp[cap, w], 2),
+            clashes=[(d, a_) for d in xi for a_ in xi if (w, team[d], team[a_]) in pairs
+                     and pos[d] in ("GKP", "DEF") and pos[a_] in ("MID", "FWD")],
+            lookahead=k >= H,
         ))
     return dict(objective=pulp.value(prob.objective), plan=plan, ft_end=int(round(val(ftv["end"]))))
 
@@ -448,7 +481,9 @@ def save(result, state, pts, meta, cfg, gw, hold_obj, watch=None):
         hits=w1["hits"], gain_vs_hold=round(result["objective"] - hold_obj, 2),
         captain=name(w1["captain"]), vice=name(w1["vice"]) if w1["vice"] else None,
         plan=[dict(gameweek=s["gameweek"], out=[name(p) for p in s["transfers_out"]], into=[name(p) for p in s["transfers_in"]],
-                   hits=s["hits"], captain=name(s["captain"]), xi_points=s["xi_points"]) for s in result["plan"]],
+                   hits=s["hits"], captain=name(s["captain"]), xi_points=s["xi_points"],
+                   clashes=[f"{name(d)} v {name(a_)}" for d, a_ in s.get("clashes", [])],
+                   lookahead=s.get("lookahead", False)) for s in result["plan"]],
     )
     js["watchlist"] = watch or []     # who the news agent should check (see build_watchlist)
     with open(stem + ".json", "w", encoding="utf-8") as f:
@@ -465,6 +500,8 @@ def main(argv=None, get=fetch, ask=ask_team_id):
     ap.add_argument("--margin", type=float, default=DEFAULTS["margin"])
     ap.add_argument("--ft-value", type=float, default=DEFAULTS["ft_end_value"])
     ap.add_argument("--ft-cap", type=int, default=DEFAULTS["ft_cap"])
+    ap.add_argument("--clash", type=float, default=DEFAULTS["clash_penalty"], help="clash penalty per pair (0 = off)")
+    ap.add_argument("--lookahead", type=int, default=DEFAULTS["lookahead"], help="frozen-squad weeks after the horizon")
     ap.add_argument("--capt-def", type=float, default=DEFAULTS["capt_weight"]["DEF"], help="captain weight for DEF/GKP")
     ap.add_argument("--capt-mid", type=float, default=DEFAULTS["capt_weight"]["MID"], help="captain weight for MID")
     ap.add_argument("--model", choices=["m3", "m5"], default=DEFAULTS["model"])
@@ -473,7 +510,8 @@ def main(argv=None, get=fetch, ask=ask_team_id):
     ap.add_argument("--no-news", action="store_true", help="ignore the news agent, use FPL flags only")
     a = ap.parse_args(argv)
     cfg = dict(DEFAULTS, horizon=a.horizon, decay=a.decay, margin=a.margin, ft_end_value=a.ft_value, ft_cap=a.ft_cap, model=a.model,
-               capt_weight=dict(FWD=1.0, MID=a.capt_mid, DEF=a.capt_def, GKP=a.capt_def))
+               capt_weight=dict(FWD=1.0, MID=a.capt_mid, DEF=a.capt_def, GKP=a.capt_def),
+               clash_penalty=a.clash, lookahead=a.lookahead)
 
     for f, hint in (("player_gw.parquet", "ingest.py"), ("fpl_players.parquet", "fpl.py"), ("fpl_team_fixtures.parquet", "fpl_fixtures.py")):
         if not os.path.exists(os.path.join(PROC, f)):
@@ -502,23 +540,25 @@ def main(argv=None, get=fetch, ask=ask_team_id):
 
     # expected points
     model = ts.fit(tf, gw, prior=ts.last_season_prior(), carry=ts.CARRY)
-    up = tf[tf.gameweek.between(gw, gw + cfg["horizon"] - 1)]
+    n_weeks = cfg["horizon"] + cfg["lookahead"]
+    up = tf[tf.gameweek.between(gw, gw + n_weeks - 1)]
     team_preds = ts.predict_fixtures(model, up)
     roster = players[["player_id", "position", "team"]]
     avail = players[["player_id", "status"]].assign(
         avail=(players["chance_of_playing_next_round"].fillna(100) / 100).clip(0, 1))
     avail = apply_news(avail, None if a.no_news else load_latest(gw))   # news agent output, if any
     print(f"News overrides applied to {int((avail['avail_source'] == 'news').sum())} player(s).")
-    pts = project_points(player_gw, roster, up, team_preds, gw, cfg["horizon"], cfg["model"], avail)
+    pts = project_points(player_gw, roster, up, team_preds, gw, n_weeks, cfg["model"], avail)
 
     meta = players.set_index("player_id")[["web_name", "team", "position", "price"]].rename(columns={"price": "buy"})
     meta["sell"] = meta["buy"]
     sp = state["prices"].set_index("player_id")["sell"]
     meta.loc[sp.index, "sell"] = sp
     pool = build_pool(pts, meta, state["squad"], cfg["decay"])
-    best = optimise(pts.loc[pool], meta, state["squad"], state["bank"], state["ft"], cfg)
-    hold = optimise(pts.loc[pool], meta, state["squad"], state["bank"], state["ft"], cfg, allow_transfers=False)
-    pts_free = project_points(player_gw, roster, up, team_preds, gw, cfg["horizon"], cfg["model"], None)
+    fx = up[["gameweek", "team", "opponent"]]
+    best = optimise(pts.loc[pool], meta, state["squad"], state["bank"], state["ft"], cfg, fixtures=fx)
+    hold = optimise(pts.loc[pool], meta, state["squad"], state["bank"], state["ft"], cfg, allow_transfers=False, fixtures=fx)
+    pts_free = project_points(player_gw, roster, up, team_preds, gw, n_weeks, cfg["model"], None)
     watch = build_watchlist(best, state, pts, pts_free, meta, players, cfg)
     stem, js = save(best, state, pts, meta, cfg, gw, hold["objective"], watch)
 
